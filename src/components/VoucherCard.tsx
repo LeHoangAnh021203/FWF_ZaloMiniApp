@@ -70,7 +70,7 @@ export function VoucherCard({ voucher }: Props) {
         position: 'relative',
         display: 'grid',
         gridTemplateColumns: '88px minmax(0, 1fr)',
-        minHeight: 152,
+        minHeight: 176,
         overflow: 'hidden',
         borderRadius: 18,
         border: '1px solid #f5ded1',
@@ -84,11 +84,11 @@ export function VoucherCard({ voucher }: Props) {
           @media (max-width: 430px) {
             .fwf-voucher-card {
               grid-template-columns: 72px minmax(0, 1fr) !important;
-              min-height: 148px !important;
+              min-height: 194px !important;
             }
 
             .fwf-voucher-card-body {
-              padding: 13px 12px 12px 16px !important;
+              padding: 14px 10px 12px 16px !important;
             }
 
             .fwf-voucher-card-title {
@@ -100,7 +100,8 @@ export function VoucherCard({ voucher }: Props) {
             }
 
             .fwf-voucher-card-head {
-              padding-right: 78px !important;
+              min-height: 54px !important;
+              padding-right: 82px !important;
             }
 
             .fwf-voucher-card-status {
@@ -112,7 +113,7 @@ export function VoucherCard({ voucher }: Props) {
 
             .fwf-voucher-card-code {
               width: min(100%, 220px) !important;
-              margin-top: 10px !important;
+              margin-top: 8px !important;
               padding: 8px 10px !important;
             }
 
@@ -188,7 +189,7 @@ export function VoucherCard({ voucher }: Props) {
             padding: '16px 18px 14px 24px'
           }}
         >
-          <div className="fwf-voucher-card-head" style={{ minWidth: 0, paddingRight: 96 }}>
+          <div className="fwf-voucher-card-head" style={{ minWidth: 0, minHeight: 50, paddingRight: 96 }}>
             <p style={{ margin: 0, color: used ? '#374151' : '#ff4b10', fontWeight: 900, fontSize: 16, lineHeight: 1.1 }}>
               Giảm {voucher.discount}
             </p>
@@ -199,7 +200,11 @@ export function VoucherCard({ voucher }: Props) {
                 color: '#111827',
                 fontSize: 19,
                 lineHeight: 1.16,
-                letterSpacing: 0
+                letterSpacing: 0,
+                display: '-webkit-box',
+                WebkitBoxOrient: 'vertical',
+                WebkitLineClamp: 2,
+                overflow: 'hidden'
               }}
             >
               {voucher.rewardName || 'Voucher Face Wash Fox'}
