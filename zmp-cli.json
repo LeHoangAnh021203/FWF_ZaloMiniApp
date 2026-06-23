@@ -1,0 +1,6 @@
+{
+  "name": "fwf-zalo-mini-app",
+  "framework": "react-typescript",
+  "newProject": false,
+  "template": "existing-web-app"
+}

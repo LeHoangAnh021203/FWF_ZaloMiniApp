@@ -1,0 +1,25 @@
+{
+  "app": {
+    "title": "FWF Voucher",
+    "headerTitle": "FWF Voucher",
+    "headerColor": {
+      "light": "#f97316",
+      "dark": "#111827"
+    },
+    "textColor": {
+      "light": "white",
+      "dark": "white"
+    },
+    "statusBar": "normal",
+    "actionBarHidden": false,
+    "hideIOSSafeAreaBottom": true,
+    "hideAndroidBottomNavigationBar": false
+  },
+  "listCSS": [],
+  "listSyncJS": [
+    "assets/index.Dd-RsB0b.module.js"
+  ],
+  "listAsyncJS": [
+    "assets/xlsx.BCVDnt67.module.js"
+  ]
+}
