@@ -41,11 +41,7 @@ const INPUT_STYLE = {
 const VOUCHER_SCROLL_STYLE = {
   display: 'grid',
   gap: 12,
-  maxHeight: 'clamp(320px, 54vh, 560px)',
-  overflowY: 'auto',
-  padding: '2px 6px 12px 0',
-  overscrollBehavior: 'contain',
-  scrollbarGutter: 'stable'
+  padding: '2px 0 12px'
 } as const;
 const MY_VOUCHERS_SYNC_INTERVAL_MS = 15_000;
 const VOUCHER_USAGE_NOTES = [
