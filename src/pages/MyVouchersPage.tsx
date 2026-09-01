@@ -4,8 +4,8 @@ import { Button } from 'components/Button';
 import { AlertDialog } from 'components/AlertDialog';
 import { VoucherCard } from 'components/VoucherCard';
 import { useZaloUser } from 'hooks/useZaloUser';
-import { getAvailableVouchers, getMyVouchers, upsertAdminVouchers } from 'services/api';
-import type { ApiError, Voucher } from 'types';
+import { getAdminCustomers, getAvailableVouchers, getMyVouchers, syncFollowStatus, upsertAdminVouchers } from 'services/api';
+import type { AdminCustomer, ApiError, Voucher } from 'types';
 
 const ADMIN_USER_IDS = ((import.meta.env.VITE_ADMIN_USER_IDS as string | undefined) ?? '')
   .split(',')
@@ -53,6 +53,7 @@ const VOUCHER_USAGE_NOTES = [
 
 type SystemVoucherFilter = (typeof SYSTEM_FILTERS)[number]['value'];
 type MyVoucherFilter = (typeof MY_FILTERS)[number]['value'];
+type VoucherPageTab = 'mine' | 'system' | 'admin' | 'customers';
 type UploadVoucherGroup = {
   rewardName: string;
   codes: string;
@@ -66,6 +67,22 @@ type VoucherPeriod = {
 
 function isAdminUser(zaloUserId?: string) {
   return Boolean(zaloUserId && (ADMIN_USER_IDS.includes('*') || ADMIN_USER_IDS.includes(zaloUserId)));
+}
+
+function formatCustomerDate(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(date);
 }
 
 function parseVoucherCodes(rawCodes: string) {
@@ -266,8 +283,9 @@ export function MyVouchersPage() {
   const navigate = useNavigate();
   const { user, loading: userLoading, refreshUser } = useZaloUser();
   const isAdmin = isAdminUser(user?.id);
-  const [activeTab, setActiveTab] = useState<'mine' | 'system' | 'admin'>('mine');
+  const [activeTab, setActiveTab] = useState<VoucherPageTab>('mine');
   const [systemVouchers, setSystemVouchers] = useState<Voucher[]>([]);
+  const [customers, setCustomers] = useState<AdminCustomer[]>([]);
   const [systemFilter, setSystemFilter] = useState<SystemVoucherFilter>('all');
   const [myFilter, setMyFilter] = useState<MyVoucherFilter>('all');
   const [showUsageGuide, setShowUsageGuide] = useState(false);
@@ -287,10 +305,15 @@ export function MyVouchersPage() {
 
     try {
       if (isAdmin) {
-        const systemData = await getAvailableVouchers();
+        const [systemData, customerData] = await Promise.all([
+          getAvailableVouchers(),
+          user?.id ? getAdminCustomers(user.id) : Promise.resolve([])
+        ]);
         setSystemVouchers(systemData);
+        setCustomers(customerData);
       } else {
         setSystemVouchers([]);
+        setCustomers([]);
       }
 
       if (user?.id) {
@@ -333,6 +356,23 @@ export function MyVouchersPage() {
       setActiveTab('mine');
     }
   }, [activeTab, isAdmin]);
+
+  useEffect(() => {
+    if (!user?.id || typeof user.followedOA !== 'boolean') {
+      return;
+    }
+
+    void syncFollowStatus({
+      zaloUserId: user.id,
+      idByOA: user.idByOA ?? user.id,
+      name: user.name,
+      avatar: user.avatar,
+      followedOA: user.followedOA,
+      source: 'MY_VOUCHERS_PAGE'
+    }).catch(() => {
+      // Follow status sync should not block voucher management.
+    });
+  }, [user?.avatar, user?.followedOA, user?.id, user?.idByOA, user?.name]);
 
   useEffect(() => {
     if (userLoading || activeTab !== 'mine' || !user?.id) {
@@ -507,6 +547,7 @@ export function MyVouchersPage() {
 
   const displayedSystemVouchers = filterSystemVouchers(systemVouchers, systemFilter);
   const displayedMyVouchers = filterMyVouchers(myVouchers, myFilter);
+  const newCustomerCount = customers.length;
   const usableVoucherCount = myVouchers.filter(isUsableVoucher).length;
   const uploadCodes = uploadGroups.flatMap((group) => parseVoucherCodes(group.codes));
   const duplicateInUploadCodes = findDuplicateCodes(uploadCodes);
@@ -552,8 +593,12 @@ export function MyVouchersPage() {
 
           .fwf-admin-tabs {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 8px;
+          }
+
+          .fwf-voucher-top-nav.fwf-voucher-top-nav-admin {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
           }
 
           .fwf-admin-tabs button {
@@ -628,7 +673,7 @@ export function MyVouchersPage() {
             text-overflow: ellipsis;
           }
 
-          .fwf-voucher-top-nav button:last-child {
+          .fwf-voucher-top-nav button[aria-current="page"] {
             background: linear-gradient(180deg, #ff6816, #f0440a);
             color: #fff;
             box-shadow: 0 10px 22px rgba(240, 68, 10, 0.16);
@@ -663,7 +708,7 @@ export function MyVouchersPage() {
             }
 
             .fwf-admin-tabs {
-              grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
               gap: 6px !important;
             }
 
@@ -749,16 +794,29 @@ export function MyVouchersPage() {
         </div>
       </header>
 
-      <nav className="fwf-voucher-top-nav" aria-label="Điều hướng">
+      <nav className={`fwf-voucher-top-nav${isAdmin ? ' fwf-voucher-top-nav-admin' : ''}`} aria-label="Điều hướng">
         <button type="button" onClick={() => navigate('/')}>
           <span className="fwf-voucher-nav-label">⌂ Trang chủ</span>
         </button>
         <button type="button" onClick={() => navigate('/lucky-wheel')}>
           <span className="fwf-voucher-nav-label">◎ Vòng quay</span>
         </button>
-        <button type="button" onClick={() => setActiveTab('mine')}>
+        <button
+          type="button"
+          onClick={() => setActiveTab('mine')}
+          aria-current={activeTab !== 'customers' ? 'page' : undefined}
+        >
           <span className="fwf-voucher-nav-label">▣ Voucher</span>
         </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('customers')}
+            aria-current={activeTab === 'customers' ? 'page' : undefined}
+          >
+            <span className="fwf-voucher-nav-label">◌ Khách hàng</span>
+          </button>
+        )}
       </nav>
 
       <section style={{ marginTop: 16, display: 'grid', gap: 10 }}>
@@ -795,6 +853,16 @@ export function MyVouchersPage() {
               }}
             >
               Upload voucher
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('customers')}
+              style={{
+                background: activeTab === 'customers' ? '#ea580c' : '#ffedd5',
+                color: activeTab === 'customers' ? '#fff' : '#9a3412',
+              }}
+            >
+              Khách hàng ({newCustomerCount})
             </button>
           </div>
         )}
@@ -1071,6 +1139,148 @@ export function MyVouchersPage() {
               {loading ? 'Đang cập nhật...' : 'Cập nhật voucher'}
             </Button>
             {successMessage && <p style={{ margin: 0, color: '#166534', fontWeight: 700 }}>{successMessage}</p>}
+          </div>
+        )}
+        {!loading && !error && activeTab === 'customers' && isAdmin && customers.length === 0 && (
+          <p>Chưa có khách hàng mới nào.</p>
+        )}
+        {!loading && !error && activeTab === 'customers' && isAdmin && customers.length > 0 && (
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                border: '1px solid #fed7aa',
+                borderRadius: 16,
+                padding: 12,
+                background: '#fff7ed'
+              }}
+            >
+              <div>
+                <strong style={{ display: 'block', color: '#9a3412', fontSize: 16 }}>Khách hàng mới</strong>
+                <span style={{ color: '#64748b', fontSize: 13, fontWeight: 650 }}>
+                  Sắp xếp theo thời gian ghi nhận mới nhất
+                </span>
+              </div>
+              <strong style={{ color: '#ff4b10', fontSize: 28, lineHeight: 1 }}>{newCustomerCount}</strong>
+            </div>
+            {customers.map((customer) => (
+              <article
+                key={customer.zaloUserId}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '54px minmax(0, 1fr)',
+                  gap: 12,
+                  alignItems: 'center',
+                  border: '1px solid #f4e7dc',
+                  borderRadius: 16,
+                  padding: 12,
+                  background: '#fff',
+                  boxShadow: '0 10px 22px rgba(15, 23, 42, 0.04)'
+                }}
+              >
+                {customer.avatar ? (
+                  <img
+                    src={customer.avatar}
+                    alt={customer.name}
+                    width={54}
+                    height={54}
+                    style={{ borderRadius: '50%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    style={{ width: 54, height: 54, borderRadius: '50%', background: '#ffe3cf' }}
+                  />
+                )}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <strong
+                      style={{
+                        display: 'block',
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        fontSize: 16
+                      }}
+                    >
+                      {customer.name || 'Khách hàng Zalo'}
+                    </strong>
+                    {customer.followedOA && (
+                      <span
+                        style={{
+                          flex: '0 0 auto',
+                          borderRadius: 999,
+                          padding: '3px 8px',
+                          background: '#dcfce7',
+                          color: '#166534',
+                          fontSize: 11,
+                          fontWeight: 850
+                        }}
+                      >
+                        Đã quan tâm
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    style={{
+                      margin: '6px 0 0',
+                      color: '#475569',
+                      fontSize: 13,
+                      fontWeight: 650,
+                      wordBreak: 'break-all'
+                    }}
+                  >
+                    Zalo ID: {customer.zaloUserId || 'Chưa có'}
+                  </p>
+                  <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13, wordBreak: 'break-all' }}>
+                    ID theo OA: {customer.idByOA || 'Chưa có'}
+                  </p>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                    <span
+                      style={{
+                        borderRadius: 999,
+                        padding: '4px 8px',
+                        background: '#ecfeff',
+                        color: '#155e75',
+                        fontSize: 12,
+                        fontWeight: 850
+                      }}
+                    >
+                      Quan tâm: {customer.followCount}
+                    </span>
+                    <span
+                      style={{
+                        borderRadius: 999,
+                        padding: '4px 8px',
+                        background: '#fff7ed',
+                        color: '#9a3412',
+                        fontSize: 12,
+                        fontWeight: 850
+                      }}
+                    >
+                      Hủy: {customer.unfollowCount}
+                    </span>
+                  </div>
+                  {customer.lastFollowedAt && (
+                    <p style={{ margin: '6px 0 0', color: '#64748b', fontSize: 12 }}>
+                      Quan tâm gần nhất: {formatCustomerDate(customer.lastFollowedAt)}
+                    </p>
+                  )}
+                  {customer.lastUnfollowedAt && (
+                    <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 12 }}>
+                      Hủy gần nhất: {formatCustomerDate(customer.lastUnfollowedAt)}
+                    </p>
+                  )}
+                  <p style={{ margin: '4px 0 0', color: '#94a3b8', fontSize: 12 }}>
+                    Ghi nhận: {formatCustomerDate(customer.createdAt)}
+                  </p>
+                </div>
+              </article>
+            ))}
           </div>
         )}
         {!loading && activeTab === 'mine' && myVouchers.length > 0 && displayedMyVouchers.length === 0 && (

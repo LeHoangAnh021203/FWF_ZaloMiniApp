@@ -1,12 +1,14 @@
 import type {
   ApiError,
   ApiErrorCode,
+  AdminCustomer,
   AdminUpsertVouchersRequest,
   AdminUpsertVouchersResponse,
   ClaimVoucherRequest,
   ClaimVoucherResponse,
   GrantSpinTicketRequest,
   GrantSpinTicketResponse,
+  SyncFollowStatusRequest,
   SpinReward,
   SpinTicketSummary,
   Voucher
@@ -16,6 +18,20 @@ const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
 const SUPABASE_ANON_KEY =
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
+
+type CustomerRow = {
+  zalo_user_id?: string;
+  id_by_oa?: string | null;
+  name?: string | null;
+  avatar?: string | null;
+  followed_oa?: boolean | null;
+  follow_count?: number | null;
+  unfollow_count?: number | null;
+  last_followed_at?: string | null;
+  last_unfollowed_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
 
 function mapErrorCode(code?: string): ApiErrorCode {
   switch (code) {
@@ -31,6 +47,8 @@ function mapErrorCode(code?: string): ApiErrorCode {
       return 'OUT_OF_TICKET';
     case 'USER_REJECTED_FOLLOW':
       return 'USER_REJECTED_FOLLOW';
+    case 'ALREADY_FOLLOWED_OA':
+      return 'ALREADY_FOLLOWED_OA';
     default:
       return 'UNKNOWN_ERROR';
   }
@@ -80,6 +98,88 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+function getSupabaseRestUrl() {
+  if (!API_BASE_URL.includes('/functions/v1')) {
+    return '';
+  }
+
+  return API_BASE_URL.replace('/functions/v1', '/rest/v1');
+}
+
+function normalizeAdminCustomer(row: CustomerRow): AdminCustomer {
+  return {
+    zaloUserId: row.zalo_user_id ?? '',
+    idByOA: row.id_by_oa ?? undefined,
+    name: row.name ?? 'Khách hàng Zalo',
+    avatar: row.avatar ?? '',
+    followedOA: row.followed_oa === true,
+    followCount: Math.max(0, Number(row.follow_count ?? 0)),
+    unfollowCount: Math.max(0, Number(row.unfollow_count ?? 0)),
+    lastFollowedAt: row.last_followed_at ?? undefined,
+    lastUnfollowedAt: row.last_unfollowed_at ?? undefined,
+    createdAt: row.created_at ?? '',
+    updatedAt: row.updated_at ?? ''
+  };
+}
+
+function isRealCustomerRow(row: CustomerRow) {
+  const zaloUserId = row.zalo_user_id ?? '';
+  const idByOA = row.id_by_oa ?? '';
+  const name = row.name?.trim().toLowerCase() ?? '';
+  const avatar = row.avatar ?? '';
+
+  return Boolean(
+    zaloUserId &&
+      !zaloUserId.startsWith('test-') &&
+      !zaloUserId.startsWith('codex-test') &&
+      !zaloUserId.startsWith('__') &&
+      !idByOA.startsWith('test-') &&
+      !idByOA.startsWith('codex-test') &&
+      !idByOA.startsWith('oa_mock_') &&
+      !idByOA.startsWith('__') &&
+      name !== 'test user' &&
+      name !== 'user name' &&
+      !name.includes('reviewer') &&
+      !avatar.includes('/static/images/avatar.png')
+  );
+}
+
+async function getAdminCustomersFromSupabaseRest(): Promise<AdminCustomer[]> {
+  const restUrl = getSupabaseRestUrl();
+
+  if (!restUrl || !SUPABASE_ANON_KEY) {
+    throw {
+      code: 'UNKNOWN_ERROR',
+      message: 'Thiếu cấu hình Supabase REST.'
+    } as ApiError;
+  }
+
+  const headers = {
+    apikey: SUPABASE_ANON_KEY,
+    authorization: `Bearer ${SUPABASE_ANON_KEY}`
+  };
+  let response = await fetch(
+    `${restUrl}/customers?select=zalo_user_id,id_by_oa,name,avatar,followed_oa,follow_count,unfollow_count,last_followed_at,last_unfollowed_at,created_at,updated_at&order=created_at.desc&limit=200`,
+    { method: 'GET', headers }
+  );
+  if (!response.ok) {
+    response = await fetch(
+      `${restUrl}/customers?select=zalo_user_id,id_by_oa,name,avatar,followed_oa,created_at,updated_at&order=created_at.desc&limit=200`,
+      { method: 'GET', headers }
+    );
+  }
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok || !Array.isArray(data)) {
+    throw {
+      code: 'UNKNOWN_ERROR',
+      message: data?.message ?? 'Không thể tải danh sách khách hàng.'
+    } as ApiError;
+  }
+
+  return data.filter(isRealCustomerRow).map(normalizeAdminCustomer);
+}
+
 export async function claimFollowOAVoucher(
   payload: ClaimVoucherRequest
 ): Promise<ClaimVoucherResponse> {
@@ -113,6 +213,26 @@ export async function upsertAdminVouchers(
     headers: {
       'x-zalo-user-id': zaloUserId
     },
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function getAdminCustomers(zaloUserId: string): Promise<AdminCustomer[]> {
+  try {
+    return await request<AdminCustomer[]>('/admin-customers', {
+      method: 'GET',
+      headers: {
+        'x-zalo-user-id': zaloUserId
+      }
+    });
+  } catch {
+    return getAdminCustomersFromSupabaseRest();
+  }
+}
+
+export async function syncFollowStatus(payload: SyncFollowStatusRequest): Promise<void> {
+  await request('/sync-follow-status', {
+    method: 'POST',
     body: JSON.stringify(payload)
   });
 }

@@ -7,7 +7,7 @@ type AlertDialogProps = {
   onClose: () => void;
 };
 
-export function AlertDialog({ title = 'Có lỗi xảy ra', message, actionLabel = 'Đã hiểu', onClose }: AlertDialogProps) {
+export function AlertDialog({ title = 'Thông báo', message, actionLabel = 'Đã hiểu', onClose }: AlertDialogProps) {
   if (!message) {
     return null;
   }
@@ -34,16 +34,35 @@ export function AlertDialog({ title = 'Có lỗi xảy ra', message, actionLabel
           width: 'min(100%, 360px)',
           background: '#ffffff',
           borderRadius: 18,
-          padding: 20,
-          border: '1px solid #fecaca',
+          padding: '22px 20px 20px',
+          border: '1px solid #fed7aa',
           boxShadow: '0 24px 60px rgba(15, 23, 42, 0.34)'
         }}
       >
+        <div
+          style={{
+            width: 58,
+            height: 58,
+            margin: '0 auto 10px',
+            borderRadius: 18,
+            overflow: 'hidden',
+            background: '#fff7ed',
+            boxShadow: '0 10px 22px rgba(249, 115, 22, 0.16)'
+          }}
+        >
+          <img
+            src="/img/logo.png"
+            alt="Face Wash Fox"
+            width={58}
+            height={58}
+            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        </div>
         <p
           id="alert-dialog-title"
           style={{
             margin: '0 0 8px',
-            color: '#dc2626',
+            color: '#ea580c',
             fontSize: 20,
             fontWeight: 900,
             textAlign: 'center'

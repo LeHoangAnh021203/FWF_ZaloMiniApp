@@ -13,7 +13,7 @@ export function CampaignCard() {
         Quan tâm OA FaceWashFox để nhận 1 vé quay vòng quay may mắn.
       </p>
       <p style={{ margin: '8px 0 0', color: '#475569', fontSize: 14 }}>
-        Thời gian: 01/05/2026 - 31/07/2026
+        Thời gian: 01/05/2026 - 30/09/2026
       </p>
     </section>
   );

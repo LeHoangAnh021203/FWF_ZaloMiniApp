@@ -1,6 +1,7 @@
 {
   "app": {
     "title": "FWF Voucher",
+    "description": "Face Wash Fox Rewards giúp khách hàng mới quan tâm OA nhận lượt quay may mắn và voucher chăm sóc da từ Face Wash Fox.",
     "headerTitle": "FWF Voucher",
     "headerColor": {
       "light": "#f97316",
@@ -17,7 +18,7 @@
   },
   "listCSS": [],
   "listSyncJS": [
-    "assets/index.Dd-RsB0b.module.js"
+    "assets/index.B_F7848Y.module.js"
   ],
   "listAsyncJS": [
     "assets/xlsx.BCVDnt67.module.js"

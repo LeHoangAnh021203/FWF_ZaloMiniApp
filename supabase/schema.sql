@@ -6,9 +6,26 @@ create table if not exists public.customers (
   name text,
   avatar text,
   followed_oa boolean default false,
+  follow_count integer not null default 0,
+  unfollow_count integer not null default 0,
+  last_followed_at timestamptz,
+  last_unfollowed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+create table if not exists public.customer_follow_events (
+  id uuid primary key default gen_random_uuid(),
+  zalo_user_id text not null references public.customers(zalo_user_id) on delete cascade,
+  id_by_oa text,
+  event_type text not null check (event_type in ('FOLLOW', 'UNFOLLOW')),
+  followed_oa boolean not null,
+  source text not null default 'APP_SYNC',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists customer_follow_events_zalo_user_id_created_at_idx
+  on public.customer_follow_events (zalo_user_id, created_at desc);
 
 create table if not exists public.vouchers (
   id uuid primary key default gen_random_uuid(),

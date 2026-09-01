@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from 'components/Button';
 import { AlertDialog } from 'components/AlertDialog';
 import { useZaloUser } from 'hooks/useZaloUser';
-import { getMySpinTickets, getMyVouchers, grantFollowSpinTicket } from 'services/api';
+import { getMySpinTickets, getMyVouchers, grantFollowSpinTicket, syncFollowStatus } from 'services/api';
 import { triggerFollowOA } from 'services/zalo';
 import type { ApiError, GrantSpinTicketResponse, SpinTicketSummary, Voucher } from 'types';
 
 const ERROR_MAP: Record<string, string> = {
   USER_REJECTED_FOLLOW: 'Bạn đã từ chối thao tác quan tâm OA.',
+  ALREADY_FOLLOWED_OA:
+    'Cảm ơn vì bạn đã quan tâm và luôn đồng hành trên chặng đường phát triển của Face Wash Fox. Hãy tiếp tục theo dõi chúng tôi để nhận những thông báo về ưu đãi, sự kiện kèm những phần quà hấp dẫn sắp tới nhé!!!',
   ALREADY_CLAIMED: 'Bạn đã nhận voucher trước đó.',
   CAMPAIGN_EXPIRED: 'Chiến dịch đã kết thúc.',
   OUT_OF_STOCK: 'Voucher đã hết số lượng.',
@@ -16,7 +18,7 @@ const ERROR_MAP: Record<string, string> = {
   UNKNOWN_ERROR: 'Đã có lỗi xảy ra. Vui lòng thử lại.'
 };
 
-const CAMPAIGN_END_DATE = '31/07/2026';
+const CAMPAIGN_END_DATE = '30/09/2026';
 
 const FALLBACK_TICKET_SUMMARY: SpinTicketSummary = {
   availableTickets: 0,
@@ -76,17 +78,31 @@ export function HomePage() {
   const [flowError, setFlowError] = useState('');
   const [popupError, setPopupError] = useState('');
   const [followConfirmed, setFollowConfirmed] = useState(false);
-
-  const canClaimVoucher = useMemo(
-    () => Boolean(user?.id && (user.followedOA || followConfirmed)),
-    [followConfirmed, user]
-  );
+  const availableTickets = grantResult?.totalTickets ?? tickets.availableTickets;
+  const hasAvailableTickets = availableTickets > 0;
 
   useEffect(() => {
     if (error) {
       setPopupError(error);
     }
   }, [error]);
+
+  useEffect(() => {
+    if (!user?.id || typeof user.followedOA !== 'boolean' || actionLoading) {
+      return;
+    }
+
+    void syncFollowStatus({
+      zaloUserId: user.id,
+      idByOA: user.idByOA ?? user.id,
+      name: user.name,
+      avatar: user.avatar,
+      followedOA: user.followedOA,
+      source: 'HOME_PAGE'
+    }).catch(() => {
+      // Follow status sync should not interrupt the customer journey.
+    });
+  }, [actionLoading, user?.avatar, user?.followedOA, user?.id, user?.idByOA, user?.name]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -129,7 +145,7 @@ export function HomePage() {
     return latestUser;
   };
 
-  const grantTicketAndGoToWheel = async () => {
+  const grantTicketAndGoToWheel = async (options: { wasAlreadyFollowedOA?: boolean } = {}) => {
     setActionLoading('claim');
     setFlowError('');
 
@@ -147,7 +163,8 @@ export function HomePage() {
       idByOA: latestUser.idByOA ?? latestUser.id,
       name: latestUser.name,
       avatar: latestUser.avatar,
-      followedOA: latestUser.followedOA ?? followConfirmed
+      followedOA: latestUser.followedOA ?? followConfirmed,
+      wasAlreadyFollowedOA: options.wasAlreadyFollowedOA
     });
 
     setGrantResult(result);
@@ -159,9 +176,16 @@ export function HomePage() {
     setFlowError('');
 
     try {
+      if (user?.followedOA) {
+        const message = ERROR_MAP.ALREADY_FOLLOWED_OA;
+        setFlowError(message);
+        setPopupError(message);
+        return;
+      }
+
       await triggerFollowOA();
       setFollowConfirmed(true);
-      await grantTicketAndGoToWheel();
+      await grantTicketAndGoToWheel({ wasAlreadyFollowedOA: false });
     } catch (err) {
       const typedError = err as ApiError & Error;
       const message =
@@ -177,7 +201,19 @@ export function HomePage() {
 
   const handleEnterLuckyWheel = async () => {
     try {
-      await grantTicketAndGoToWheel();
+      if (hasAvailableTickets) {
+        navigate('/lucky-wheel');
+        return;
+      }
+
+      if (user?.followedOA) {
+        const message = ERROR_MAP.ALREADY_FOLLOWED_OA;
+        setFlowError(message);
+        setPopupError(message);
+        return;
+      }
+
+      await grantTicketAndGoToWheel({ wasAlreadyFollowedOA: false });
     } catch (err) {
       const typedError = err as ApiError & Error;
       const message = typedError.message || ERROR_MAP[typedError.code] || ERROR_MAP.UNKNOWN_ERROR;
@@ -188,7 +224,6 @@ export function HomePage() {
     }
   };
 
-  const availableTickets = grantResult?.totalTickets ?? tickets.availableTickets;
   const activeVoucherCount = myVouchers.filter((voucher) => voucher.status === 'ACTIVE').length;
   const userName = user?.name || 'bạn';
 
@@ -505,7 +540,7 @@ export function HomePage() {
         <button
           className="fwf-home-cta"
           type="button"
-          onClick={canClaimVoucher ? () => void handleEnterLuckyWheel() : handleFollow}
+          onClick={hasAvailableTickets || user?.followedOA ? () => void handleEnterLuckyWheel() : handleFollow}
           disabled={Boolean(actionLoading)}
         >
           ◎ {actionLoading ? 'Đang xử lý...' : 'Quay ngay nhận voucher'} ›
@@ -669,7 +704,7 @@ export function HomePage() {
         </div>
         <button
           type="button"
-          onClick={() => void handleFollow()}
+          onClick={user?.followedOA ? () => void handleEnterLuckyWheel() : () => void handleFollow()}
           style={{
             border: '1px solid #f1e3d9',
             borderRadius: 14,

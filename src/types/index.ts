@@ -20,6 +20,7 @@ export type GrantSpinTicketRequest = {
   name?: string;
   avatar?: string;
   followedOA?: boolean;
+  wasAlreadyFollowedOA?: boolean;
 };
 
 export type GrantSpinTicketResponse = {
@@ -59,6 +60,29 @@ export type Voucher = {
   remainingQuantity?: number | null;
 };
 
+export type AdminCustomer = {
+  zaloUserId: string;
+  idByOA?: string;
+  name: string;
+  avatar: string;
+  followedOA: boolean;
+  followCount: number;
+  unfollowCount: number;
+  lastFollowedAt?: string;
+  lastUnfollowedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SyncFollowStatusRequest = {
+  zaloUserId: string;
+  idByOA?: string;
+  name?: string;
+  avatar?: string;
+  followedOA: boolean;
+  source?: string;
+};
+
 export type AdminVoucherUpsertItem = {
   codes: string[];
   rewardName: string;
@@ -84,6 +108,7 @@ export type AdminUpsertVouchersResponse = {
 
 export type ApiErrorCode =
   | 'USER_REJECTED_FOLLOW'
+  | 'ALREADY_FOLLOWED_OA'
   | 'ALREADY_CLAIMED'
   | 'CAMPAIGN_EXPIRED'
   | 'DUPLICATE_VOUCHER'
